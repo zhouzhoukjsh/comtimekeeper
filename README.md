@@ -1,7 +1,6 @@
 <div align="center">
   <img src="docs/56-app-icon.png" width="92" alt="">
-  <h1>ZhouSys自律使用电脑</h1>
-  <b>ComTimeKeeper</b>
+  <h1>ZhouSys自律使用电脑<br>ComTimeKeeper</h1>
   <p>番茄专注   时间控制   长专注锁机</p>
   <p>
     <img alt="platform" src="https://img.shields.io/badge/Windows%20%7C%20Linux%20%7C%20macOS-16A05A?style=flat-square">
