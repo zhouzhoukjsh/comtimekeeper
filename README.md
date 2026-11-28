@@ -5,7 +5,6 @@
   <p>
     <img alt="platform" src="https://img.shields.io/badge/Windows%20%7C%20Linux%20%7C%20macOS-16A05A?style=flat-square">
     <img alt="python" src="https://img.shields.io/badge/Python-3.8%2B-16A05A?style=flat-square">
-    <img alt="local" src="https://img.shields.io/badge/offline-local%20only-93A0B3?style=flat-square">
   </p>
 </div>
 
