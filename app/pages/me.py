@@ -6,12 +6,22 @@ import sys
 import time
 
 from PyQt5.QtCore import Qt
-from PyQt5.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPushButton, QSpinBox, QVBoxLayout, QWidget
+from PyQt5.QtWidgets import (
+    QCheckBox,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QSpinBox,
+    QVBoxLayout,
+    QWidget,
+)
 
 from .. import theme
 from ..dialogs import AppPickerDialog
 from ..platform_utils import autostart_enabled, set_autostart
 from ..store import data_dir, today_key
+from ..sync.protocol import SYNC_ITEMS
 from ..widgets import Card, InfoDot, Switch, hline, label
 from .base import Page
 
@@ -346,12 +356,14 @@ class MePage(Page):
         btns.addWidget(about_btn)
         btns.addStretch(1)
         data.body().addLayout(btns)
+        self._build_sync_card()
         self.add(data)
         self.stretch()
         self.update_ui()
 
     def _set(self, key: str, value):
         self.engine.store.settings[key] = value
+        self.engine.store.touch_settings()
         self.engine.store.save()
 
     def _apply_switch(self, on: bool):
@@ -616,6 +628,177 @@ class MePage(Page):
             self.checkin_btn.setText("今天已打卡")
             self.checkin_btn.setEnabled(False)
         self.update_ui()
+
+    def _build_sync_card(self):
+        card = Card()
+        head = QHBoxLayout()
+        head.addWidget(label("局域网同步", size=15, bold=True))
+        head.addWidget(InfoDot(
+            "同一局域网里的设备会出现在下面。第一次连接需要对方点确认，之后自动连接。"
+            "同步是双向合并：两边都改过的内容取最后修改的那一份，两边最终一致，不会来回覆盖。"
+            "程序白名单和应用时间控制只在本机生效，不同系统的应用名对不上，不参与同步。"
+        ))
+        head.addStretch(1)
+        self.sync_sw = Switch(checked=False)
+        self.sync_sw.toggled.connect(self._toggle_sync)
+        head.addWidget(self.sync_sw)
+        card.body().addLayout(head)
+        card.body().addWidget(hline())
+
+        self.sync_empty = label(
+            "打开开关后，同一局域网里的设备会出现在这里", size=12, color=theme.MUTED
+        )
+        card.body().addWidget(self.sync_empty)
+
+        self.dev_box = QVBoxLayout()
+        self.dev_box.setSpacing(0)
+        card.body().addLayout(self.dev_box)
+
+        card.body().addWidget(hline())
+        row = QHBoxLayout()
+        row.setSpacing(14)
+        row.addWidget(label("同步内容", size=13, color=theme.MUTED))
+        self.item_checks: dict[str, QCheckBox] = {}
+        for key, text in SYNC_ITEMS.items():
+            cb = QCheckBox(text)
+            cb.setCursor(Qt.PointingHandCursor)
+            cb.toggled.connect(self._save_sync_items)
+            self.item_checks[key] = cb
+            row.addWidget(cb)
+        row.addStretch(1)
+        card.body().addLayout(row)
+
+        arow = QHBoxLayout()
+        arow.addWidget(label("自动同步", size=13, color=theme.MUTED))
+        arow.addWidget(InfoDot("配对过的设备在线时，每 5 分钟自动同步一次。"))
+        arow.addStretch(1)
+        self.auto_sw = Switch(checked=True)
+        self.auto_sw.toggled.connect(self._save_sync_auto)
+        arow.addWidget(self.auto_sw)
+        card.body().addLayout(arow)
+
+        self.add(card)
+        self._sync = None
+
+    def set_sync(self, manager):
+        self._sync = manager
+        manager.devices_changed.connect(self._refresh_devices)
+        manager.sync_done.connect(self._on_sync_done)
+
+        items = manager.store.settings.get("sync_items") or []
+        self.sync_sw.blockSignals(True)
+        self.sync_sw.setChecked(manager.enabled())
+        self.sync_sw.blockSignals(False)
+        for key, cb in self.item_checks.items():
+            cb.blockSignals(True)
+            cb.setChecked(key in items)
+            cb.blockSignals(False)
+        self.auto_sw.blockSignals(True)
+        self.auto_sw.setChecked(bool(manager.store.settings.get("sync_auto")))
+        self.auto_sw.blockSignals(False)
+        if manager.enabled():
+            manager.start()
+
+    def _toggle_sync(self, on: bool):
+        self.engine.store.settings["sync_enabled"] = bool(on)
+        self.engine.store.save()
+        if self._sync is None:
+            return
+        if on:
+            self._sync.start()
+        else:
+            self._sync.stop()
+            self._refresh_devices([])
+
+    def _save_sync_items(self):
+        if self._sync is None:
+            return
+        picked = [k for k, cb in self.item_checks.items() if cb.isChecked()]
+        self.engine.store.settings["sync_items"] = picked
+        self.engine.store.save()
+
+    def _save_sync_auto(self, on: bool):
+        self.engine.store.settings["sync_auto"] = bool(on)
+        self.engine.store.save()
+        if self._sync is not None:
+            self._sync.restart()
+
+    def _refresh_devices(self, rows: list):
+        while self.dev_box.count():
+            item = self.dev_box.takeAt(0)
+            w = item.widget()
+            if w:
+                w.setParent(None)
+                w.deleteLater()
+        self.sync_empty.setVisible(not rows)
+        for d in rows:
+            self.dev_box.addWidget(self._device_row(d))
+
+    def _device_row(self, d: dict) -> QWidget:
+        w = QWidget()
+        lay = QHBoxLayout(w)
+        lay.setContentsMargins(0, 8, 2, 8)
+        lay.setSpacing(8)
+
+        dot = QLabel("●")
+        dot.setStyleSheet(
+            f"color:{theme.GREEN if d.get('trusted') else theme.LINE};font-size:9px;"
+        )
+        lay.addWidget(dot)
+        lay.addWidget(label(d.get("name") or "未知设备", size=13))
+
+        meta = d.get("ip") or ""
+        if d.get("ver"):
+            meta = f"{meta}　版本 {d['ver']}" if meta else f"版本 {d['ver']}"
+        if d.get("offline"):
+            meta = "已配对，当前不在线"
+        if meta:
+            lay.addWidget(label(meta, size=11, color=theme.MUTED))
+        lay.addStretch(1)
+
+        did = d.get("id", "")
+        if d.get("trusted"):
+            btn = QPushButton("同步")
+            btn.setObjectName("LinkBtn")
+            btn.setCursor(Qt.PointingHandCursor)
+            btn.setStyleSheet(f"color:{theme.GREEN_D};font-weight:600;")
+            btn.clicked.connect(lambda _, i=did: self._sync_now(i))
+            if d.get("offline"):
+                btn.setVisible(False)
+            lay.addWidget(btn)
+
+            off = QPushButton("解除")
+            off.setObjectName("LinkBtn")
+            off.setCursor(Qt.PointingHandCursor)
+            off.setStyleSheet(f"color:{theme.RED};")
+            off.clicked.connect(lambda _, i=did: self._unpair(i))
+            lay.addWidget(off)
+        else:
+            btn = QPushButton("配对")
+            btn.setObjectName("LinkBtn")
+            btn.setCursor(Qt.PointingHandCursor)
+            btn.setStyleSheet(f"color:{theme.GREEN_D};font-weight:600;")
+            btn.clicked.connect(lambda _, i=did: self._pair(i))
+            lay.addWidget(btn)
+        return w
+
+    def _pair(self, device_id: str):
+        if self._sync is not None:
+            self._sync.pair(device_id)
+            self.engine.notice.emit("已发出配对请求，等对方确认")
+
+    def _sync_now(self, device_id: str):
+        if self._sync is not None:
+            self._sync.sync_now(device_id)
+            self.engine.notice.emit("正在同步…")
+
+    def _unpair(self, device_id: str):
+        if self._sync is not None:
+            self._sync.unpair(device_id)
+            self.engine.notice.emit("已解除配对")
+
+    def _on_sync_done(self, device_id: str, ok: bool, msg: str):
+        self.engine.notice.emit(msg)
 
     def _show_about(self):
         from ..dialogs import AboutDialog

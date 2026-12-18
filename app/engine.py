@@ -174,6 +174,7 @@ class Engine(QObject):
         if d in wl:
             return
         wl.append(d)
+        self.store.touch_settings()
         self.store.save()
         self._learn_alias_async(d)
 
@@ -503,6 +504,7 @@ class Engine(QObject):
         wl = self.store.settings.setdefault("supervise_web_whitelist", [])
         if d not in wl:
             wl.append(d)
+            self.store.touch_settings()
             self.store.save()
             self._learn_alias_async(d)
 

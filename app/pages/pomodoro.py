@@ -371,6 +371,7 @@ class PomodoroPage(Page):
             s["rest_min"] = self.round_rows[0]["rest"].value()
         if mode == POMO_TOTAL_MANUAL:
             s["manual_total_min"] = self.m_total.value()
+        self.engine.store.touch_settings()
         self.engine.store.save()
 
     def _on_resume(self):

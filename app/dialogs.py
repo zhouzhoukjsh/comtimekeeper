@@ -24,7 +24,7 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from . import theme
+from . import __version__, theme
 from .engine import (
     POMO_CUSTOM,
     POMO_CYCLE,
@@ -99,6 +99,8 @@ class AboutDialog(QDialog):
         lay.addWidget(
             line(theme.make_app_icon(96).pixmap(44, 44), "自律使用电脑", 21, 44, 12)
         )
+        lay.addSpacing(6)
+        lay.addWidget(line_center(f"版本 {__version__}", 12, theme.MUTED))
         lay.addSpacing(8)
         lay.addWidget(line_center("软件由 AI 生成", 12, theme.MUTED))
         lay.addSpacing(10)
@@ -208,6 +210,47 @@ class BaseDialog(QDialog):
     def mouseReleaseEvent(self, e):
         self._drag = None
         super().mouseReleaseEvent(e)
+
+
+class PairDialog(BaseDialog):
+
+    def __init__(self, parent, req: dict):
+        super().__init__(parent, "配对请求", 440)
+        self.allowed = False
+
+        name = req.get("name") or "未知设备"
+        ip = req.get("ip") or ""
+        ver = req.get("ver") or ""
+
+        self.body.addWidget(label(f"「{name}」请求和本机同步数据", size=14))
+        meta = "　".join(x for x in (ip, f"版本 {ver}" if ver else "") if x)
+        if meta:
+            self.body.addWidget(label(meta, size=12, color=theme.MUTED))
+        note = label(
+            "只同步你在设置里选定的内容。确认一次之后，这台设备加入白名单，下次自动连接。",
+            size=12, color=theme.MUTED,
+        )
+        note.setWordWrap(True)
+        self.body.addWidget(note)
+
+        deny = QPushButton("拒绝")
+        deny.setObjectName("Ghost")
+        deny.setFixedHeight(34)
+        deny.setMinimumWidth(96)
+        deny.clicked.connect(self.reject)
+
+        allow = QPushButton("允许")
+        allow.setObjectName("Primary")
+        allow.setFixedHeight(34)
+        allow.setMinimumWidth(96)
+        allow.clicked.connect(self._ok)
+
+        self.footer.addWidget(deny)
+        self.footer.addWidget(allow)
+
+    def _ok(self):
+        self.allowed = True
+        self.accept()
 
 
 class WeekPicker(QWidget):

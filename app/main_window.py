@@ -26,6 +26,7 @@ from .dialogs import (
     AboutDialog,
     AppPickerDialog,
     CloseDialog,
+    PairDialog,
     PowerDialog,
     RestDialog,
     SnoozeDialog,
@@ -38,6 +39,7 @@ from .pages.stats import StatsPage
 from .pages.supervise import SupervisePage
 from .platform_utils import activate_window, open_url, poweroff, show_desktop
 from .store import Store
+from .sync import SyncManager
 from .widgets import NavItem, label
 
 
@@ -107,6 +109,10 @@ class MainWindow(QWidget):
         ):
             self.stack.addWidget(p)
 
+        self.sync = SyncManager(store)
+        self.page_me.set_sync(self.sync)
+        self.sync.pair_requested.connect(self._on_pair_request)
+
         self.lock_window = LockWindow(self.engine)
         self.lock_window.skip_requested.connect(self._on_skip)
         self.lock_window.panic_exit.connect(self._on_panic)
@@ -167,6 +173,10 @@ class MainWindow(QWidget):
     def _quit_app(self):
         self._quitting = True
         self.timer.stop()
+        try:
+            self.sync.stop()
+        except Exception:
+            pass
         self.engine.flush()
         self.lock_window.hide()
         if hasattr(self, "float_window"):
@@ -226,7 +236,7 @@ class MainWindow(QWidget):
         lay.addWidget(self.side_clock)
         lay.addSpacing(4)
 
-        ver = QPushButton("v1.0")
+        ver = QPushButton("v1.1")
         ver.setObjectName("LinkBtn")
         ver.setCursor(Qt.PointingHandCursor)
         ver.setStyleSheet(f"color:#A7B1C2;font-size:10px;")
@@ -243,6 +253,11 @@ class MainWindow(QWidget):
         page = self.stack.currentWidget()
         if hasattr(page, "update_ui"):
             page.update_ui()
+
+    def _on_pair_request(self, req: dict):
+        dlg = PairDialog(self, req)
+        dlg.exec_()
+        self.sync.answer_pair(dlg.allowed)
 
     def _show_about(self):
         AboutDialog(self).exec_()

@@ -245,11 +245,13 @@ class Store:
     def add_task(self, kind: str, task: dict) -> dict:
         task.setdefault("id", self.new_id())
         task.setdefault("enabled", True)
+        task["updated_at"] = time.time()
         self.state[kind].insert(0, task)
         self.save()
         return task
 
     def update_task(self, kind: str, task: dict):
+        task["updated_at"] = time.time()
         lst = self.state[kind]
         for i, t in enumerate(lst):
             if t.get("id") == task.get("id"):
@@ -260,6 +262,9 @@ class Store:
     def delete_task(self, kind: str, task_id: str):
         self.state[kind] = [t for t in self.state[kind] if t.get("id") != task_id]
         self.save()
+
+    def touch_settings(self) -> None:
+        self.settings["settings_updated_at"] = time.time()
 
     def toggle_task(self, kind: str, task_id: str, enabled: bool):
         for t in self.state[kind]:
