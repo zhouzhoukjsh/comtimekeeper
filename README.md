@@ -68,10 +68,9 @@ macOS 首次运行会请求辅助功能权限，用来读取窗口标题。否�
 | Linux | `~/.local/share/ComTimeKeeper/data.json` |
 | macOS | `~/Library/Application Support/ComTimeKeeper/data.json` |
 
-删掉此文件就是全部重置。
 
 ## 说明
 
 - 锁机是帮自己守约，不是防破解：应急退出快捷键持续可用，但是扣积分
-- 各平台的后台能力：Linux 走 X11，Windows 走 user32，macOS 走 `lsappinfo` + CoreGraphics
+- 各平台的后台能力：Linux 使用 X11，Windows  user32，macOS  lsappinfo + CoreGraphics
 - 本程序由AI生成
