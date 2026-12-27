@@ -42,8 +42,8 @@
 ### 基础方式
 | 平台 | 方式 |
 | :--- | :--- |
-| Windows | `comTimeKeeper_1.1.0_setup.exe` |
-| Debian-Linux | `comtimekeeper_1.1.0_setup.deb` |
+| Windows | `comTimeKeeper_X.X.X_setup.exe` |
+| Debian-Linux | `comtimekeeper_X.X.X_setup.deb` |
 ### 手动运行  
 需要安装Python 3.8+ 和 PyQt5。
 
